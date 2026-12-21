@@ -70,6 +70,24 @@ def abd_pose(arm_angle, right_offset=0.0, elbow_bend=0.0, trunk=0.0):
     return lms
 
 
+def knee_ext_pose(knee_angle, lean=5.0):
+    """Sandalyede oturan kişi: uyluk yatay, kaval kemiği diz açısına göre öne kalkar."""
+    lms = blank()
+    hip, knee = (300.0, 500.0), (450.0, 500.0)
+    u = (hip[0] - knee[0], hip[1] - knee[1])
+    base = math.atan2(u[1], u[0])
+    cands = []
+    for sgn in (1, -1):
+        a = base + sgn * math.radians(knee_angle)
+        cands.append((knee[0] + 160 * math.cos(a), knee[1] + 160 * math.sin(a)))
+    ankle = max(cands, key=lambda q: q[1])            # ayak aşağıda/önde
+    sh = (hip[0] + 250 * math.sin(math.radians(-lean)), hip[1] - 250 * math.cos(math.radians(lean)))
+    for n, p in [("r_hip", hip), ("r_knee", knee), ("r_ankle", ankle), ("r_shoulder", sh)]:
+        put(lms, n, p)
+    assert abs(angle_3p(hip, knee, ankle) - knee_angle) < 0.5
+    return lms
+
+
 def sweep(a_from, a_to, sec=1.0):
     n = int(sec * FPS)
     return [a_from + (a_to - a_from) * i / (n - 1) for i in range(n)]
@@ -86,10 +104,10 @@ def run(counter, frames, t0=0.0):
     return res, events, t
 
 
-def reps(pose_fn, rest, peak, n, **kw):
+def reps(pose_fn, rest, peak, n, sec=1.0, **kw):
     frames = []
     for _ in range(n):
-        frames += [pose_fn(a, **kw) for a in sweep(rest, peak) + sweep(peak, rest)]
+        frames += [pose_fn(a, **kw) for a in sweep(rest, peak, sec) + sweep(peak, rest, sec)]
         frames += [pose_fn(rest, **kw)] * 10
     return frames
 
@@ -146,6 +164,31 @@ def test_abduction():
     print("abduction OK")
 
 
+def test_knee_extension():
+    c = RepCounter(EXERCISES["knee_ext"], target_reps=3, target_sets=1)
+    run(c, reps(knee_ext_pose, 90, 172, 3))
+    assert c.total_correct == 3, c.summary()
+    c = RepCounter(EXERCISES["knee_ext"], target_reps=3, target_sets=1)
+    run(c, reps(knee_ext_pose, 90, 140, 2))
+    assert c.error_totals == {"knee_ext_shallow": 2}, c.error_totals
+    c = RepCounter(EXERCISES["knee_ext"], target_reps=3, target_sets=1)
+    run(c, reps(knee_ext_pose, 90, 172, 2, lean=40))
+    assert c.error_totals.get("seated_lean") == 2, c.error_totals
+    print("diz ekstansiyonu OK")
+
+
+def test_tempo():
+    # 0.25 sn iniş + 0.25 sn çıkış = çok hızlı tekrar
+    c = RepCounter(EXERCISES["squat"], target_reps=5, target_sets=1)
+    run(c, reps(squat_pose, 175, 85, 2, sec=0.25))
+    assert c.total_correct == 0 and c.error_totals.get("too_fast") == 2, c.error_totals
+    # normal tempo sayılır
+    c = RepCounter(EXERCISES["curl"], target_reps=5, target_sets=1)
+    run(c, reps(curl_pose, 170, 40, 2, sec=1.0))
+    assert c.total_correct == 2
+    print("tempo OK")
+
+
 def test_sets_rest_and_visibility():
     c = RepCounter(EXERCISES["squat"], target_reps=2, target_sets=2, rest_sec=5)
     res, ev, t = run(c, reps(squat_pose, 175, 85, 2))
@@ -170,6 +213,7 @@ def test_speech():
     assert event_to_speech(("rep_correct", 3)) == "3"
     assert event_to_speech(("rep_wrong", ["squat_shallow"])).startswith("Sayılmadı")
     assert event_to_speech(("error", "torso_lean")) == "Gövdeni daha dik tut"
+    assert event_to_speech(("rep_wrong", ["too_fast"])) == "Sayılmadı. Daha yavaş ve kontrollü yap"
     print("konuşma OK")
 
 
@@ -177,6 +221,8 @@ if __name__ == "__main__":
     test_squat()
     test_curl()
     test_abduction()
+    test_knee_extension()
+    test_tempo()
     test_sets_rest_and_visibility()
     test_speech()
     print("\nTÜM TESTLER GEÇTİ")

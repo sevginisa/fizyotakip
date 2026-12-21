@@ -64,6 +64,11 @@ MESSAGES: Dict[str, str] = {
     "trunk_lean": "Gövdeni yana eğme",
     "too_high": "Kollarını omuz hizasından yukarı kaldırma",
     # genel
+    # oturarak diz ekstansiyonu
+    "knee_ext_shallow": "Dizini tamamen düzleştir",
+    "seated_lean": "Sırtını dik tut, arkaya yaslanma",
+    # tüm egzersizler
+    "too_fast": "Daha yavaş ve kontrollü yap",
     "not_visible": "Tüm vücudun kamerada görünsün",
 }
 
@@ -280,7 +285,39 @@ class ShoulderAbduction(Exercise):
         )
 
 
-EXERCISES: Dict[str, Exercise] = {e.key: e for e in (Squat(), BicepsCurl(), ShoulderAbduction())}
+class KneeExtension(Exercise):
+    """Oturarak diz ekstansiyonu: diz rehabilitasyonunun temel hareketi.
+    Sandalyede otururken diz ~90° bükülü başlar, bacak öne doğru düzleştirilir."""
+    key = "knee_ext"
+    name = "Oturarak Diz Ekstansiyonu"
+    view = "Yandan, sandalyede otururken tüm bacak görünecek şekilde"
+    mode = "max"
+    enter, exit, peak = 115.0, 100.0, 160.0
+    shallow_code = "knee_ext_shallow"
+    description = "Diz açısı (kalça-diz-ayak bileği) ile sayılır; bacak düzleşince açı büyür."
+
+    def measure(self, P):
+        s = P.best_side(["shoulder", "hip", "knee", "ankle"])
+        if s is None:
+            return None
+        sh, hip = P.p(f"{s}_shoulder"), P.p(f"{s}_hip")
+        knee, ank = P.p(f"{s}_knee"), P.p(f"{s}_ankle")
+        knee_ang = angle_3p(hip, knee, ank)
+        if knee_ang is None:
+            return None
+        torso = angle_from_up(hip, sh)          # oturuşta gövde dik olmalı
+        return Measurement(
+            primary=knee_ang,
+            errors={"seated_lean": torso > 25.0},
+            extra={"diz": knee_ang, "govde": torso},
+        )
+
+
+EXERCISES: Dict[str, Exercise] = {e.key: e for e in (Squat(), BicepsCurl(), ShoulderAbduction(),
+                                                      KneeExtension())}
+
+# Bir tekrar bundan kısa sürerse "çok hızlı" sayılır (saniye)
+MIN_REP_SEC = 0.8
 
 
 # --------------------------------------------------------------------------
@@ -433,6 +470,8 @@ class RepCounter:
     def _finish_rep(self, t, events):
         if not self.ex.peak_ok(self._peak):
             self._rep_errs.add(self.ex.shallow_code)
+        if t - self._rep_start_t < MIN_REP_SEC:         # tempo kontrolü
+            self._rep_errs.add("too_fast")
         errs = sorted(self._rep_errs)
         ok = not errs
         self.rep_log.append({
@@ -496,6 +535,8 @@ def event_to_speech(ev: Tuple, counter: Optional[RepCounter] = None) -> Optional
         # Diğer hatalar hareket sırasında zaten söylendi; sığ tekrarı burada söyle
         if shallow:
             return f"Sayılmadı. {MESSAGES[shallow[0]]}"
+        if "too_fast" in codes:   # tempo hatası tekrar bitince anlaşılır, burada söylenir
+            return f"Sayılmadı. {MESSAGES['too_fast']}"
         return "Bu tekrar sayılmadı"
     if kind == "error":
         return MESSAGES.get(ev[1])

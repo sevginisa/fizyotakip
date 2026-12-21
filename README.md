@@ -75,6 +75,9 @@ Hatalı tekrar sete **sayılmaz**, yalnızca doğru tekrarlar hedefe ilerler.
 | Squat | yandan | kalça–diz–ayak bileği | < 140° | > 160° | ≤ 100° | gövde dikeyden > 50°, diz ayak ucunu baldırın %25'inden fazla geçiyor, sığ çömelme |
 | Biceps curl | yandan | omuz–dirsek–bilek | < 120° | > 150° | ≤ 60° | üst kol dikeyden > 35° (dirsek oynuyor), tam bükmeme |
 | Omuz abdüksiyonu | önden | kalça–omuz–dirsek (2 kol ort.) | > 40° | < 25° | ≥ 80° | dirsek < 145°, kollar arası fark > 20°, gövde yana > 12°, kol > 115°, yetersiz kaldırma |
+| Oturarak diz ekstansiyonu | yandan | kalça–diz–ayak bileği | > 115° | < 100° | ≥ 160° | gövde dikeyden > 25° (arkaya yaslanma), dizi tam düzleştirmeme |
+
+**Tempo kontrolü (tüm egzersizler):** bir tekrar 0,8 saniyeden kısa sürerse "Daha yavaş ve kontrollü yap" denir ve tekrar sayılmaz.
 
 Yandan çekimde kameraya daha iyi görünen taraf (sol/sağ) otomatik seçilir. Kişi kadrajdan çıkarsa "Tüm vücudun kamerada görünsün" denir.
 

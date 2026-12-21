@@ -19,7 +19,8 @@ def adim(no, ad, fn):
     print(f"\n[{no}] {ad} ...", flush=True)
     try:
         r = fn()
-        print(f"    TAMAM {r if r is not None else ''}")
+        kisa = r if isinstance(r, (str, int, float)) else ""
+        print(f"    TAMAM {kisa}")
         return r
     except Exception:
         print("    HATA:")
@@ -38,7 +39,7 @@ print("    sürüm:", cv2.__version__)
 mp = adim(2, "MediaPipe yükleniyor", lambda: __import__("mediapipe"))
 print("    sürüm:", getattr(mp, "__version__", "?"))
 
-from pose_vision import PoseEstimator, ensure_model  # noqa: E402
+from pose_vision import PoseEstimator, ensure_model, open_camera  # noqa: E402
 
 path = adim(3, "Model dosyası (gerekirse indirilir)", lambda: ensure_model("lite"))
 print("    boyut:", os.path.getsize(path), "bayt")
@@ -46,14 +47,17 @@ est = adim(4, "Poz modeli başlatılıyor", lambda: PoseEstimator("lite"))
 
 
 def kamera_ac():
-    if src.isdigit():
-        backend = cv2.CAP_DSHOW if os.name == "nt" else cv2.CAP_ANY
-        cap = cv2.VideoCapture(int(src), backend)
-    else:
-        cap = cv2.VideoCapture(src)
+    cap, info, siyah = open_camera(src, verbose=True)
     if not cap.isOpened():
         raise RuntimeError("Kamera açılamadı. Başka bir program (Zoom, Teams, tarayıcı) kullanıyor olabilir "
                            "ya da kamera numarası yanlış (0, 1, 2 deneyin).")
+    print("    seçilen:", info)
+    if siyah:
+        print("    ! GÖRÜNTÜ SİYAH. Kontrol edin:\n"
+              "      - Kameranın üstündeki kapak (shutter) açık mı? HP'lerde klavyede kamera tuşu da olabilir.\n"
+              "      - Ayarlar > Gizlilik ve güvenlik > Kamera > 'Masaüstü uygulamalarının erişimine izin ver' AÇIK mı?\n"
+              "      - Windows 'Kamera' uygulamasında görüntü geliyor mu?\n"
+              "      - Başka kamera numarası: py core/kamera_testi.py 1")
     return cap
 
 
@@ -70,7 +74,7 @@ def kare_oku():
 
 
 fr = adim(6, "Kare okunuyor", kare_oku)
-print("    çözünürlük:", fr.shape[1], "x", fr.shape[0])
+print("    çözünürlük:", fr.shape[1], "x", fr.shape[0], "| parlaklık:", round(float(fr.mean()), 1))
 
 print("\n[7] 60 karede poz aranıyor (kameranın karşısında tüm vücudunuz görünsün) ...")
 bulunan, t0 = 0, time.time()

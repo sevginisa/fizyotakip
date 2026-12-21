@@ -1,4 +1,4 @@
-py -m streamlit run app/app.py"""
+"""
 FizyoTakip  -  Telefondan açılan egzersiz takip uygulaması (Streamlit)
 =====================================================================
 Çalıştırma:   streamlit run app/app.py
@@ -28,7 +28,7 @@ from streamlit_webrtc import VideoProcessorBase, WebRtcMode, webrtc_streamer
 
 import db
 from exercise_core import EXERCISES, MESSAGES, RepCounter, event_to_speech
-from pose_vision import PoseEstimator, draw_overlay, ensure_model
+from pose_vision import PoseEstimator, draw_overlay, ensure_model, open_camera
 from tts import prewarm, tts_mp3
 
 st.set_page_config(page_title="FizyoTakip", page_icon="🏋️", layout="centered")
@@ -123,13 +123,10 @@ def local_estimator():
 
 
 def open_capture(src: str):
-    if src.strip().isdigit():
-        backend = cv2.CAP_DSHOW if os.name == "nt" else cv2.CAP_ANY   # Windows'ta daha hızlı açılır
-        cap = cv2.VideoCapture(int(src), backend)
-    else:
-        cap = cv2.VideoCapture(src.strip())                            # telefon IP kamera adresi
-    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-    return cap
+    cap, info, black = open_camera(src)
+    if cap.isOpened():
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+    return cap, info, black
 
 
 def rtc_config():
@@ -355,8 +352,15 @@ def exercise_tab(user):
         if ev and sound:
             mp3 = tts_mp3(event_to_speech(ev, c))
             if mp3:
-                audio.empty()
-                audio.audio(mp3, format="audio/mp3", autoplay=True)
+                # Her sese benzersiz anahtar: aynı cümle tekrar söylenince
+                # StreamlitDuplicateElementId hatası olmasın.
+                n = st.session_state.get("tts_n", 0) + 1
+                st.session_state.tts_n = n
+                try:
+                    audio.audio(mp3, format="audio/mp3", autoplay=True, key=f"tts_{n}")
+                except TypeError:                     # key desteklemeyen eski sürümler
+                    audio.empty()
+                    audio.audio(mp3 + b"\0" * (n % 7 + 1), format="audio/mp3", autoplay=True)
         if any(e[0] == "finished" for e in evs) and shared.saved_id is None:
             with shared.lock:
                 shared.saved_id = db.save_session(user["id"], c.summary())
@@ -389,7 +393,13 @@ def exercise_tab(user):
         except Exception as e:
             traceback.print_exc()
             st.error(f"Poz modeli yüklenemedi: {type(e).__name__}: {e}")
-        cap = open_capture(src) if est else None
+        cap, cam_info, black = open_capture(src) if est else (None, "", False)
+        if cap is not None and cap.isOpened():
+            st.caption(f"📷 {cam_info}")
+            if black:
+                st.warning("Kamera görüntüsü SİYAH geliyor. Kameranın kapağını (shutter) / klavyedeki kamera "
+                           "tuşunu ve Ayarlar > Gizlilik > Kamera > 'Masaüstü uygulamalarına izin ver' "
+                           "seçeneğini kontrol edin ya da kaynağa 1 yazın.")
         if cap is not None and not cap.isOpened():
             st.error("Kamera açılamadı. Zoom/Teams/tarayıcı gibi kamerayı kullanan programları kapatın "
                      "ya da kaynağa 1 veya 2 yazmayı deneyin.")

@@ -13,6 +13,7 @@ yazılar Pillow ile çizilir.
 from __future__ import annotations
 
 import os
+import time
 import urllib.request
 from typing import List, Optional
 
@@ -81,6 +82,57 @@ class PoseEstimator:
 
     def close(self):
         self._lm.close()
+
+
+# --------------------------------------------------------------------------
+# Kamera açma (Windows'ta siyah görüntü sorununa karşı)
+# --------------------------------------------------------------------------
+def open_camera(src="0", verbose=False):
+    """Kamerayı açar. Sayı ise (0, 1...) farklı arka uçları dener ve SİYAH OLMAYAN
+    görüntü vereni seçer. Bazı dizüstülerde DirectShow siyah kare döndürür.
+
+    Döndürür: (cap, bilgi_metni, siyah_mi)
+    """
+    src = str(src).strip()
+    if not src.isdigit():                       # IP kamera / video dosyası
+        cap = cv2.VideoCapture(src)
+        return cap, f"kaynak: {src}", False
+
+    idx = int(src)
+    if os.name == "nt":
+        backends = [("MSMF", cv2.CAP_MSMF), ("DSHOW", cv2.CAP_DSHOW), ("ANY", cv2.CAP_ANY)]
+    else:
+        backends = [("ANY", cv2.CAP_ANY)]
+    fallback = None
+    for name, be in backends:
+        cap = cv2.VideoCapture(idx, be)
+        if not cap.isOpened():
+            if verbose:
+                print(f"    {name}: açılamadı")
+            continue
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+        best = 0.0
+        for _ in range(40):                     # kameranın ısınması için birkaç kare bekle
+            ok, fr = cap.read()
+            if ok and fr is not None:
+                best = max(best, float(fr.mean()))
+                if best > 8:
+                    break
+            time.sleep(0.03)
+        if verbose:
+            print(f"    {name}: açıldı, ortalama parlaklık {best:.1f}")
+        if best > 8:
+            if fallback:
+                fallback[0].release()
+            return cap, f"kamera {idx} ({name})", False
+        if fallback is None:
+            fallback = (cap, name)
+        else:
+            cap.release()
+    if fallback:
+        return fallback[0], f"kamera {idx} ({fallback[1]})", True
+    return cv2.VideoCapture(idx), f"kamera {idx}", True
 
 
 # --------------------------------------------------------------------------
